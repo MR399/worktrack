@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   Container, Tabs, Tab, Button, Modal, Form,
-  Alert, Row, Col, Badge, Table, Spinner,
+  Alert, Row, Col, Badge,
 } from 'react-bootstrap';
 import { useSelector, useDispatch } from 'react-redux';
 import { selectCurrentUser } from '../features/auth/authSlice';
@@ -13,8 +13,8 @@ import {
   useDeactivateUserMutation,
 } from '../features/users/usersApi';
 import { useGetAuditLogsQuery } from '../features/auditLogs/auditLogsApi';
-import DataTable   from '../components/common/DataTable';
-import StatusBadge from '../components/common/StatusBadge';
+import DataTable    from '../components/common/DataTable';
+import StatusBadge  from '../components/common/StatusBadge';
 import ConfirmModal from '../components/common/ConfirmModal';
 
 const EMPTY_USER = { name: '', email: '', password: '', role: 'employee', department: '' };
@@ -36,15 +36,83 @@ const fmtDate = (d) =>
     hour: '2-digit', minute: '2-digit',
   }) : '—';
 
+// ─── UserForm — OUTSIDE AdminPanel to prevent remount on every keystroke ──────
+const UserForm = ({ isCreate, form, setForm, formError }) => (
+  <>
+    {formError && <Alert variant="danger" className="py-2 small">{formError}</Alert>}
+    <Row className="g-2">
+      <Col md={6}>
+        <Form.Group>
+          <Form.Label className="small fw-medium">Nom complet *</Form.Label>
+          <Form.Control
+            size="sm"
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          />
+        </Form.Group>
+      </Col>
+      <Col md={6}>
+        <Form.Group>
+          <Form.Label className="small fw-medium">Email *</Form.Label>
+          <Form.Control
+            type="email"
+            size="sm"
+            value={form.email}
+            onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+          />
+        </Form.Group>
+      </Col>
+      {isCreate && (
+        <Col md={12}>
+          <Form.Group>
+            <Form.Label className="small fw-medium">Mot de passe *</Form.Label>
+            <Form.Control
+              type="password"
+              size="sm"
+              value={form.password}
+              placeholder="Min 8 car., 1 majuscule, 1 chiffre"
+              onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+            />
+          </Form.Group>
+        </Col>
+      )}
+      <Col md={6}>
+        <Form.Group>
+          <Form.Label className="small fw-medium">Rôle</Form.Label>
+          <Form.Select
+            size="sm"
+            value={form.role}
+            onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
+          >
+            {ROLES.map((r) => (
+              <option key={r} value={r} style={{ textTransform: 'capitalize' }}>{r}</option>
+            ))}
+          </Form.Select>
+        </Form.Group>
+      </Col>
+      <Col md={6}>
+        <Form.Group>
+          <Form.Label className="small fw-medium">Département</Form.Label>
+          <Form.Control
+            size="sm"
+            value={form.department}
+            placeholder="ex: DSI, Finance…"
+            onChange={(e) => setForm((f) => ({ ...f, department: e.target.value }))}
+          />
+        </Form.Group>
+      </Col>
+    </Row>
+  </>
+);
 
 // ─── Audit Log sub-component ──────────────────────────────────────────────────
 const AuditLogTab = ({ allUsers }) => {
-  const [page, setPage]     = useState(1);
-  const [filters, setFilters] = useState({
+  const [page, setPage]           = useState(1);
+  const [filters, setFilters]     = useState({
     actorId: '', entityType: '', action: '', startDate: '', endDate: '',
   });
-  const [applied, setApplied]       = useState({});
-  const [changesEntry, setChanges]  = useState(null);
+  const [applied, setApplied]     = useState({});
+  const [changesEntry, setChanges] = useState(null);
 
   const params = {
     page, pageSize: 20,
@@ -61,17 +129,17 @@ const AuditLogTab = ({ allUsers }) => {
   };
 
   const columns = [
-    { key: 'created_at',  label: 'Date/Heure',    render: (v) => fmtDate(v) },
-    { key: 'actor',       label: 'Acteur',         render: (_, r) => r.actor?.name ?? 'Système' },
-    { key: 'action',      label: 'Action',
+    { key: 'created_at', label: 'Date/Heure',   render: (v) => fmtDate(v) },
+    { key: 'actor',      label: 'Acteur',        render: (_, r) => r.actor?.name ?? 'Système' },
+    { key: 'action',     label: 'Action',
       render: (v) => (
         <Badge bg={ACTION_BADGE[v] ?? 'secondary'} style={{ fontSize: '0.68rem' }}>{v}</Badge>
       ),
     },
-    { key: 'entityType',  label: 'Entité' },
-    { key: 'entityId',    label: 'ID' },
-    { key: 'ipAddress',   label: 'IP',             render: (v) => v ?? '—' },
-    { key: 'changes',     label: 'Modifications',
+    { key: 'entityType', label: 'Entité' },
+    { key: 'entityId',   label: 'ID' },
+    { key: 'ipAddress',  label: 'IP',            render: (v) => v ?? '—' },
+    { key: 'changes',    label: 'Modifications',
       render: (v) => v
         ? <Button size="sm" variant="outline-secondary"
             style={{ fontSize: '0.7rem', padding: '1px 6px' }}
@@ -82,7 +150,6 @@ const AuditLogTab = ({ allUsers }) => {
 
   return (
     <>
-      {/* Filter bar */}
       <Row className="g-2 mb-3 align-items-end">
         <Col xs={12} sm={6} md={3}>
           <Form.Select size="sm" value={filters.actorId}
@@ -130,7 +197,6 @@ const AuditLogTab = ({ allUsers }) => {
         emptyMessage="Aucune entrée dans le journal d'audit."
       />
 
-      {/* Changes modal */}
       <Modal show={!!changesEntry} onHide={() => setChanges(null)} centered size="lg">
         <Modal.Header closeButton>
           <Modal.Title style={{ fontSize: '1rem', fontWeight: 600 }}>
@@ -160,7 +226,6 @@ const AuditLogTab = ({ allUsers }) => {
   );
 };
 
-
 // ─── Main AdminPanel ──────────────────────────────────────────────────────────
 const AdminPanel = () => {
   const dispatch    = useDispatch();
@@ -171,7 +236,7 @@ const AdminPanel = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [deactivateTarget, setDeactivateTarget] = useState(null);
-  const [form, setForm]       = useState(EMPTY_USER);
+  const [form, setForm]         = useState(EMPTY_USER);
   const [formError, setFormError] = useState('');
 
   const { data, isLoading, isFetching } = useGetUsersQuery({
@@ -185,25 +250,23 @@ const AdminPanel = () => {
   const users      = data?.data?.users      ?? [];
   const pagination = data?.data?.pagination ?? {};
 
-  // Fetch all users for the audit log actor filter (no pagination cap needed)
   const { data: allUsersData } = useGetUsersQuery({ pageSize: 200 });
   const allUsers = allUsersData?.data?.users ?? [];
 
-  // ── Form helpers ──────────────────────────────────────────────────────────
   const openCreate = () => { setForm(EMPTY_USER); setFormError(''); setShowCreate(true); };
-  const openEdit   = (u)  => {
+  const openEdit   = (u) => {
     setForm({ name: u.name, email: u.email, password: '', role: u.role, department: u.department ?? '' });
     setFormError('');
     setEditTarget(u);
   };
 
   const validateForm = (isCreate) => {
-    if (!form.name.trim())  return 'Le nom est requis.';
+    if (!form.name.trim()) return 'Le nom est requis.';
     if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email))
       return 'Email valide requis.';
     if (isCreate) {
-      if (!form.password) return 'Le mot de passe est requis.';
-      if (form.password.length < 8) return 'Minimum 8 caractères.';
+      if (!form.password)               return 'Le mot de passe est requis.';
+      if (form.password.length < 8)     return 'Minimum 8 caractères.';
       if (!/[A-Z]/.test(form.password)) return 'Au moins 1 majuscule.';
       if (!/\d/.test(form.password))    return 'Au moins 1 chiffre.';
     }
@@ -261,12 +324,12 @@ const AdminPanel = () => {
         >{v}</Badge>
       ),
     },
-    { key: 'department', label: 'Département',     render: (v) => v || '—' },
-    { key: 'isActive',   label: 'Statut',
+    { key: 'department',  label: 'Département',        render: (v) => v || '—' },
+    { key: 'isActive',    label: 'Statut',
       render: (v) => <StatusBadge status={v ? 'active' : 'archived'} label={v ? 'Actif' : 'Désactivé'} />,
     },
     { key: 'lastLoginAt', label: 'Dernière connexion', render: (v) => fmtDate(v) },
-    { key: '_actions', label: '',
+    { key: '_actions',    label: '',
       render: (_, row) => (
         <div className="d-flex gap-1">
           <Button size="sm" variant="outline-secondary"
@@ -286,57 +349,6 @@ const AdminPanel = () => {
     },
   ];
 
-  const UserForm = ({ isCreate }) => (
-    <>
-      {formError && <Alert variant="danger" className="py-2 small">{formError}</Alert>}
-      <Row className="g-2">
-        <Col md={6}>
-          <Form.Group>
-            <Form.Label className="small fw-medium">Nom complet *</Form.Label>
-            <Form.Control size="sm" value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </Form.Group>
-        </Col>
-        <Col md={6}>
-          <Form.Group>
-            <Form.Label className="small fw-medium">Email *</Form.Label>
-            <Form.Control type="email" size="sm" value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </Form.Group>
-        </Col>
-        {isCreate && (
-          <Col md={12}>
-            <Form.Group>
-              <Form.Label className="small fw-medium">Mot de passe *</Form.Label>
-              <Form.Control type="password" size="sm" value={form.password}
-                placeholder="Min 8 car., 1 majuscule, 1 chiffre"
-                onChange={(e) => setForm({ ...form, password: e.target.value })} />
-            </Form.Group>
-          </Col>
-        )}
-        <Col md={6}>
-          <Form.Group>
-            <Form.Label className="small fw-medium">Rôle</Form.Label>
-            <Form.Select size="sm" value={form.role}
-              onChange={(e) => setForm({ ...form, role: e.target.value })}>
-              {ROLES.map((r) => (
-                <option key={r} value={r} style={{ textTransform: 'capitalize' }}>{r}</option>
-              ))}
-            </Form.Select>
-          </Form.Group>
-        </Col>
-        <Col md={6}>
-          <Form.Group>
-            <Form.Label className="small fw-medium">Département</Form.Label>
-            <Form.Control size="sm" value={form.department}
-              placeholder="ex: DSI, Finance…"
-              onChange={(e) => setForm({ ...form, department: e.target.value })} />
-          </Form.Group>
-        </Col>
-      </Row>
-    </>
-  );
-
   return (
     <Container fluid className="p-4">
       <h4 className="fw-bold mb-1" style={{ color: '#1a1a2e' }}>Administration</h4>
@@ -347,13 +359,14 @@ const AdminPanel = () => {
       <div className="bg-white rounded-3 shadow-sm p-4">
         <Tabs defaultActiveKey="users" className="mb-3">
 
-          {/* ── Users Tab ─────────────────────────────────────── */}
           <Tab eventKey="users" title="Utilisateurs">
             <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
               <Form.Select size="sm" value={roleFilter} style={{ width: 'auto' }}
                 onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }}>
                 <option value="">Tous les rôles</option>
-                {ROLES.map((r) => <option key={r} value={r} style={{ textTransform: 'capitalize' }}>{r}</option>)}
+                {ROLES.map((r) => (
+                  <option key={r} value={r} style={{ textTransform: 'capitalize' }}>{r}</option>
+                ))}
               </Form.Select>
               <Button size="sm" onClick={openCreate}
                 style={{ background: '#005EB8', border: 'none', borderRadius: 8 }}>
@@ -365,7 +378,6 @@ const AdminPanel = () => {
               emptyMessage="Aucun utilisateur trouvé." />
           </Tab>
 
-          {/* ── Audit Log Tab ──────────────────────────────────── */}
           <Tab eventKey="audit" title="Journal d'audit">
             <AuditLogTab allUsers={allUsers} />
           </Tab>
@@ -377,7 +389,9 @@ const AdminPanel = () => {
         <Modal.Header closeButton>
           <Modal.Title style={{ fontSize: '1rem', fontWeight: 600 }}>Nouvel utilisateur</Modal.Title>
         </Modal.Header>
-        <Modal.Body><UserForm isCreate /></Modal.Body>
+        <Modal.Body>
+          <UserForm isCreate form={form} setForm={setForm} formError={formError} />
+        </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" size="sm" onClick={() => setShowCreate(false)}>Annuler</Button>
           <Button size="sm" onClick={handleCreate} disabled={creating}
@@ -394,7 +408,9 @@ const AdminPanel = () => {
             Modifier — {editTarget?.name}
           </Modal.Title>
         </Modal.Header>
-        <Modal.Body><UserForm isCreate={false} /></Modal.Body>
+        <Modal.Body>
+          <UserForm isCreate={false} form={form} setForm={setForm} formError={formError} />
+        </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" size="sm" onClick={() => setEditTarget(null)}>Annuler</Button>
           <Button size="sm" onClick={handleUpdate} disabled={updating}
@@ -404,7 +420,6 @@ const AdminPanel = () => {
         </Modal.Footer>
       </Modal>
 
-      {/* Deactivate confirm */}
       <ConfirmModal
         isOpen={!!deactivateTarget}
         title="Désactiver l'utilisateur"

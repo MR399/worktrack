@@ -16,9 +16,12 @@ import HoursBarChart from '../components/charts/HoursBarChart';
 import HoursLineChart from '../components/charts/HoursLineChart';
 import EmployeePieChart from '../components/charts/EmployeePieChart';
 
-const todayIso = () => new Date().toISOString().split('T')[0];
+// Default range covers the full seed dataset (March–May 2026)
+const DEFAULT_START = '2026-03-01';
+const DEFAULT_END   = new Date().toISOString().split('T')[0];
+const DEFAULT_FILTERS = { startDate: DEFAULT_START, endDate: DEFAULT_END, projectIds: [], employeeIds: [] };
 
-// Build API param object from redux filter state
+// Build API param object from filter state
 const toApiParams = (filters) => ({
   startDate: filters.startDate,
   endDate:   filters.endDate,
@@ -27,76 +30,75 @@ const toApiParams = (filters) => ({
 });
 
 const DashboardPage = () => {
-  const dispatch  = useDispatch();
-  const user      = useSelector(selectCurrentUser);
-  const filters   = useSelector(selectFilters);
-  const [applied, setApplied] = useState(filters);
-  const [granularity, setGranularity] = useState('day');
+  const dispatch = useDispatch();
+  const user     = useSelector(selectCurrentUser);
+  const filters  = useSelector(selectFilters);
+
+  // applied is what the API actually uses — only updates on "Apply Filters" click
+  const [applied, setApplied]         = useState(DEFAULT_FILTERS);
+  const [granularity, setGranularity] = useState('month');
 
   const params      = useMemo(() => toApiParams(applied), [applied]);
   const periodParams = useMemo(() => ({ ...params, granularity }), [params, granularity]);
 
-  const { data: summaryData, isLoading: summaryLoading } =
-    useGetReportSummaryQuery(params);
-  const { data: byProjectData, isLoading: projLoading } =
-    useGetReportsByProjectQuery(params);
-  const { data: byPeriodData, isLoading: periodLoading } =
-    useGetReportsByPeriodQuery(periodParams);
-  const { data: byEmployeeData, isLoading: empLoading } =
-    useGetReportsByEmployeeQuery(params, { skip: user?.role === 'employee' });
+  const { data: summaryData,  isLoading: summaryLoading } = useGetReportSummaryQuery(params);
+  const { data: byProjectData, isLoading: projLoading }   = useGetReportsByProjectQuery(params);
+  const { data: byPeriodData,  isLoading: periodLoading } = useGetReportsByPeriodQuery(periodParams);
+  const { data: byEmployeeData, isLoading: empLoading }   = useGetReportsByEmployeeQuery(params, {
+    skip: user?.role === 'employee',
+  });
 
-  const summary   = summaryData?.data?.summary || {};
-  const byProject = summaryData?.data?.byProject || [];
-  const byEmployee = summaryData?.data?.byEmployee || [];
-  const periods   = byPeriodData?.data?.periods || [];
+  const summary    = summaryData?.data?.summary    || {};
+  const byProject  = summaryData?.data?.byProject  || [];
+  const byEmployee = summaryData?.data?.byEmployee  || [];
+  const periods    = byPeriodData?.data?.periods    || [];
 
-  // KPI cards — labels/values differ by role
   const kpiCards = useMemo(() => {
-    const isEmp  = user?.role === 'employee';
+    const isEmp   = user?.role === 'employee';
     const isAdmin = user?.role === 'admin';
     return [
       {
-        label:   isEmp ? 'My Approved Hours' : 'Total Approved Hours',
-        value:   summaryLoading ? '…' : (summary.totalApprovedHours ?? 0).toFixed(1),
-        icon:    '⏱',
-        color:   '#005EB8',
-        sub:     `${applied.startDate} → ${applied.endDate}`,
+        label: isEmp ? 'Mes heures approuvées' : 'Total heures approuvées',
+        value: summaryLoading ? '…' : (summary.totalApprovedHours ?? 0).toFixed(1),
+        icon: '⏱', color: '#005EB8',
+        sub: `${applied.startDate} → ${applied.endDate}`,
       },
       {
-        label:   'Pending Hours',
-        value:   summaryLoading ? '…' : (summary.totalPendingHours ?? 0).toFixed(1),
-        icon:    '🕐',
-        color:   '#fd7e14',
-        sub:     `${summary.totalEntries ?? 0} total entries`,
+        label: 'Heures en attente',
+        value: summaryLoading ? '…' : (summary.totalPendingHours ?? 0).toFixed(1),
+        icon: '🕐', color: '#fd7e14',
+        sub: `${summary.totalEntries ?? 0} entrées au total`,
       },
       {
-        label:   isEmp ? 'My Projects' : 'Active Projects',
-        value:   summaryLoading ? '…' : (summary.activeProjects ?? 0),
-        icon:    '📁',
-        color:   '#198754',
-        sub:     'in selected range',
+        label: isEmp ? 'Mes projets' : 'Projets actifs',
+        value: summaryLoading ? '…' : (summary.activeProjects ?? 0),
+        icon: '📁', color: '#198754',
+        sub: 'dans la période sélectionnée',
       },
       ...(isEmp ? [] : [{
-        label:   isAdmin ? 'Team Members' : 'Members in Projects',
-        value:   summaryLoading ? '…' : (summary.teamMembersCount ?? 0),
-        icon:    '👥',
-        color:   '#6f42c1',
-        sub:     'contributing in range',
+        label: isAdmin ? 'Membres de l\'équipe' : 'Membres sur projets',
+        value: summaryLoading ? '…' : (summary.teamMembersCount ?? 0),
+        icon: '👥', color: '#6f42c1',
+        sub: 'contribuant dans la période',
       }]),
     ];
   }, [summary, summaryLoading, user, applied]);
 
-  // Chart data shapes
-  const barData  = byProject.map((p) => ({ label: p.projectName, hours: p.hours }));
-  const pieData  = byEmployee.map((e) => ({ label: e.userName,   hours: e.hours }));
-
-  // Top 5 employees (admin only)
-  const top5 = byEmployee.slice(0, 5);
+  const barData = byProject.map((p) => ({ label: p.projectName, hours: p.hours }));
+  const pieData = byEmployee.map((e) => ({ label: e.userName,   hours: e.hours }));
+  const top5    = byEmployee.slice(0, 5);
   const maxHours = top5[0]?.hours || 1;
+
+  const handleApply = () => setApplied({ ...filters });
+
+  const handleReset = () => {
+    dispatch(resetFilters());
+    // Reset to default range immediately so applied reflects the reset
+    setApplied(DEFAULT_FILTERS);
+  };
 
   return (
     <Container fluid className="p-4">
-      {/* ── Header ──────────────────────────────────────────────────────── */}
       <div className="mb-3">
         <h4 className="fw-bold mb-0" style={{ color: '#1a1a2e' }}>Tableau de bord</h4>
         <small className="text-muted">
@@ -104,23 +106,21 @@ const DashboardPage = () => {
         </small>
       </div>
 
-      {/* ── Filter Panel ────────────────────────────────────────────────── */}
+      {/* Filter Panel — changes only apply on button click */}
       <FilterPanel
         filters={filters}
         onChange={(partial) => dispatch(setFilters(partial))}
-        onApply={() => setApplied({ ...filters })}
-        onReset={() => { dispatch(resetFilters()); setApplied({ ...filters }); }}
+        onApply={handleApply}
+        onReset={handleReset}
         showProjectFilter
         showEmployeeFilter={user?.role !== 'employee'}
       />
 
-      {/* ── KPI Cards ───────────────────────────────────────────────────── */}
+      {/* KPI Cards */}
       <Row className="g-3 mb-4">
         {kpiCards.map((card) => (
           <Col key={card.label} xs={12} sm={6} xl={3}>
-            <Card className="h-100 border-0 shadow-sm" style={{
-              borderLeft: `4px solid ${card.color}`,
-            }}>
+            <Card className="h-100 border-0 shadow-sm" style={{ borderLeft: `4px solid ${card.color}` }}>
               <Card.Body className="d-flex align-items-center gap-3 p-3">
                 <div
                   className="d-flex align-items-center justify-content-center rounded-3 flex-shrink-0"
@@ -143,31 +143,25 @@ const DashboardPage = () => {
         ))}
       </Row>
 
-      {/* ── Charts Row ──────────────────────────────────────────────────── */}
+      {/* Charts */}
       <Row className="g-4 mb-4">
-        {/* Bar Chart */}
         <Col xs={12} lg={6}>
           <Card className="border-0 shadow-sm h-100">
             <Card.Body className="p-3">
               <h6 className="fw-semibold mb-3" style={{ color: '#1a1a2e', fontSize: '0.875rem' }}>
-                Hours by Project
+                Heures par projet
               </h6>
-              <HoursBarChart
-                data={barData}
-                loading={projLoading}
-                title="Hours by Project"
-              />
+              <HoursBarChart data={barData} loading={projLoading} />
             </Card.Body>
           </Card>
         </Col>
 
-        {/* Pie / Doughnut — Manager + Admin only */}
         {user?.role !== 'employee' && (
           <Col xs={12} lg={6}>
             <Card className="border-0 shadow-sm h-100">
               <Card.Body className="p-3">
                 <h6 className="fw-semibold mb-3" style={{ color: '#1a1a2e', fontSize: '0.875rem' }}>
-                  Hours by Employee
+                  Heures par employé
                 </h6>
                 <EmployeePieChart data={pieData} loading={empLoading} />
               </Card.Body>
@@ -176,13 +170,12 @@ const DashboardPage = () => {
         )}
       </Row>
 
-      {/* ── Line Chart (full width) ──────────────────────────────────────── */}
       <Row className="g-4 mb-4">
         <Col xs={12}>
           <Card className="border-0 shadow-sm">
             <Card.Body className="p-3">
               <h6 className="fw-semibold mb-1" style={{ color: '#1a1a2e', fontSize: '0.875rem' }}>
-                Hours Trend
+                Tendance des heures
               </h6>
               <HoursLineChart
                 data={periods}
@@ -195,14 +188,14 @@ const DashboardPage = () => {
         </Col>
       </Row>
 
-      {/* ── Top 5 Employees (Admin only) ────────────────────────────────── */}
+      {/* Top 5 Employees — Admin only */}
       {user?.role === 'admin' && top5.length > 0 && (
         <Row className="mb-4">
           <Col xs={12} lg={6}>
             <Card className="border-0 shadow-sm">
               <Card.Body className="p-3">
                 <h6 className="fw-semibold mb-3" style={{ color: '#1a1a2e', fontSize: '0.875rem' }}>
-                  Top 5 Most Active Employees
+                  Top 5 employés les plus actifs
                 </h6>
                 {summaryLoading ? (
                   <div className="text-center py-3"><Spinner size="sm" animation="border" /></div>
@@ -227,10 +220,7 @@ const DashboardPage = () => {
                           <div className="progress" style={{ height: 5 }}>
                             <div
                               className="progress-bar"
-                              style={{
-                                width: `${(emp.hours / maxHours) * 100}%`,
-                                background: '#005EB8',
-                              }}
+                              style={{ width: `${(emp.hours / maxHours) * 100}%`, background: '#005EB8' }}
                             />
                           </div>
                         </div>
